@@ -8,7 +8,7 @@ export async function accounts({ state, path, method, body, form }: DemoRequest)
     const personaId = ["buyer@demo.example", "seller@demo.example", "admin@demo.example"].indexOf(String(body.Login).toLowerCase()) + 1;
     const user = state.users.find(u => personaId ? u.Id === personaId : u.Email === String(body.Login).toLowerCase());
     if (!user || ![1, 2, 3].includes(user.Id) || body.Password !== "Demo123!")
-      throw new DemoError("HTTP_401", "Use the Buyer, Seller or Admin buttons above to enter the demo.");
+      throw new DemoError("HTTP_401", "Use the sample sign-in on the login page. / استخدم تسجيل الدخول التجريبي في صفحة الدخول.");
     if (!isActiveUser(user)) throw new DemoError("HTTP_403", "This demo account is blocked. Reset the demo to restore it.");
     state.session = user.Id;
     return { Success: true, User: user, Message: "Demo account selected" };
@@ -17,7 +17,7 @@ export async function accounts({ state, path, method, body, form }: DemoRequest)
   if (path === "/auth/me" && method === "GET") return requireUser(state);
   if (path === "/auth/refresh" && method === "POST") { requireUser(state); return { Success: true }; }
   if (path === "/auth/2fa/status" && method === "GET") return { Success: true, Enabled: false, HasPendingSetup: false };
-  if (path.startsWith("/auth/")) throw new DemoError("DEMO_UNAVAILABLE", "Email, Google sign-in and security settings are unavailable in this demo. Use a sample account above. / استخدم أحد الحسابات التجريبية بالأعلى.");
+  if (path.startsWith("/auth/")) throw new DemoError("DEMO_UNAVAILABLE", "Email, Google sign-in and security settings are unavailable in this demo. Use demo sign-in. / استخدم تسجيل الدخول التجريبي.");
   if (path === "/roles" && method === "GET") return [{ RoleID: 1, RoleName: "Admin" }, { RoleID: 2, RoleName: "User" }];
   if (path === "/users" && method === "GET") { requireAdmin(state); return state.users; }
   if (/^\/users\/Exists\/\d+$/.test(path) && method === "GET") {

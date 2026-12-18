@@ -47,9 +47,10 @@ export async function marketplace(request: DemoRequest): Promise<unknown> {
     const words = (query.get("query") ?? "").trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
     const category = query.get("category"); const city = query.get("city");
     posts = posts.filter(p => {
-      const haystack = `${p.name} ${p.description} ${p.category}`.toLocaleLowerCase();
+      const arabicCategory = categories.find(c => String(c.CategoryID) === p.categoryId)?.NameAr;
+      const haystack = `${p.name} ${p.description} ${p.category} ${arabicCategory ?? ""}`.toLocaleLowerCase();
       return words.every(word => haystack.includes(word)) &&
-        (!category || [p.category, p.categoryId].some(c => c?.toLowerCase() === category.toLowerCase())) &&
+        (!category || [p.category, p.categoryId, arabicCategory].some(c => c?.toLowerCase() === category.toLowerCase())) &&
         (!city || p.location === city || p.locationAr === city || String(cities.find(c => c.CityName === p.location)?.CityId) === city) &&
         (!query.has("minPrice") || p.price >= Number(query.get("minPrice"))) &&
         (!query.has("maxPrice") || p.price <= Number(query.get("maxPrice"))) &&

@@ -1,3 +1,4 @@
+import { AUTH_GUEST_KEY, AUTH_LOGOUT_KEY, AUTH_SESSION_HINT_KEY } from "../shared/constants/authStorageKeys";
 import { createSeed } from "./seed";
 import type { DemoState, DemoUser } from "./types";
 
@@ -14,11 +15,58 @@ export function readState(): DemoState {
       if (value.version === 1 && Array.isArray(value.posts) && Array.isArray(value.users) &&
         Array.isArray(value.messages) && Array.isArray(value.reports) && Array.isArray(value.audit) &&
         Array.isArray(value.reviews) && Array.isArray(value.comments) && Array.isArray(value.notifications) &&
-        value.favorites && Number.isFinite(value.nextId)) return value;
+        value.favorites && Number.isFinite(value.nextId)) {
+        if (!value.catalogVersion) upgradeCatalog(value);
+        return value;
+      }
     }
   } catch { /* Damaged storage is replaced by a clean dataset. */ }
   return createSeed();
 }
+// IDs 1–30 belong to the original catalog. User-created records start at 100.
+function upgradeCatalog(state: DemoState) {
+  const oldPrices = [340, 245, 35, 95, 18, 285, 230, 175, 55, 125, 22, 210, 480, 325, 65, 110, 15, 310, 290, 215, 40, 140, 25, 195, 270, 145, 45, 155, 12, 165];
+  const fresh = createSeed();
+  const existing = new Map(state.posts.map(post => [post.id, post]));
+  for (const next of fresh.posts) {
+    const previous = existing.get(next.id);
+    if (!previous) {
+      if (Number(next.id) > 30) state.posts.push(next);
+      continue;
+    }
+    // Only replace untouched sample listings. Keep uploads, edits and moderation.
+    if (previous.images?.length !== 1 || !previous.image?.startsWith("/demo/") ||
+        previous.images[0] !== previous.image ||
+        !previous.description?.startsWith(previous.name + ". Well cared for and ready for a new home.") ||
+        previous.categoryId !== next.categoryId || previous.price !== oldPrices[Number(next.id) - 1]) continue;
+    const oldName = previous.name;
+    Object.assign(previous, { image: next.image, images: next.images, name: next.name,
+      description: next.description, price: next.price });
+    for (const report of state.reports) {
+      if (report.reportType === "LISTING" && report.targetID === Number(next.id) && report.targetLabel === oldName)
+        report.targetLabel = next.name;
+    }
+  }
+  state.catalogVersion = fresh.catalogVersion;
+}
+
+// Called before AuthProvider mounts, only by the isolated demo build.
+export function initializeDemoSession() {
+  const state = readState();
+  try {
+    if (localStorage.getItem(AUTH_LOGOUT_KEY) === "true" || localStorage.getItem(AUTH_GUEST_KEY) === "true") {
+      state.session = null;
+      localStorage.removeItem(AUTH_SESSION_HINT_KEY);
+    } else {
+      if (state.session === null && state.users.some(u => u.Id === 1 && u.RoleID === 2 && isActiveUser(u))) {
+        state.session = 1;
+      }
+      if (currentUser(state)) localStorage.setItem(AUTH_SESSION_HINT_KEY, "true");
+    }
+    saveState(state);
+  } catch { /* The app can continue as a guest when storage is blocked. */ }
+}
+
 export function saveState(state: DemoState): void {
   memory = structuredClone(state);
   try { localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state)); memoryOnly = false; }

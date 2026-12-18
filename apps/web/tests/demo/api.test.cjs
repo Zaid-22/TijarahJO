@@ -4,13 +4,77 @@ const fs = require("node:fs");
 const path = require("node:path");
 fs.writeFileSync(path.join(__dirname, "../../.unit-dist/demo/package.json"), '{"type":"commonjs"}');
 const { demoRequest } = require("../../.unit-dist/demo/demo/api.js");
-const { readState, resetState, DEMO_STORAGE_KEY } = require("../../.unit-dist/demo/demo/store.js");
+const { readState, resetState, DEMO_STORAGE_KEY, initializeDemoSession } = require("../../.unit-dist/demo/demo/store.js");
 const storage = new Map();
-global.localStorage = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) };
+global.localStorage = { removeItem: key => storage.delete(key), getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) };
 global.fetch = () => { throw new Error("Demo must never fetch backend data"); };
 const call = (url, method = "GET", body, options = {}) => demoRequest(url, { method, ...(body ? { body: JSON.stringify(body) } : {}), ...options });
 const login = name => call("/auth/login", "POST", { Login: name + "@demo.example", Password: "Demo123!" });
 beforeEach(() => { storage.clear(); resetState(); });
+
+test("demo startup restores a regular user, respects sign-out and guest mode, and retains active accounts", async () => {
+  storage.clear();
+  initializeDemoSession();
+  assert.equal((await call("/auth/me")).data.Id, 1);
+  assert.equal(storage.get("tijarahjo_has_authenticated"), "true");
+  assert.equal((await call("/admin/stats")).error.code, "HTTP_403");
+  await login("seller");
+  initializeDemoSession();
+  assert.equal(readState().session, 2);
+  await call("/auth/logout", "POST");
+  storage.set("tijarahjo_logged_out", "true");
+  initializeDemoSession();
+  assert.equal((await call("/auth/me")).error.code, "HTTP_401");
+  storage.delete("tijarahjo_logged_out");
+  storage.set("guestMode", "true");
+  initializeDemoSession();
+  assert.equal(readState().session, null);
+  storage.delete("guestMode");
+  await login("admin");
+  await call("/admin/users/bulk-status", "PUT", { userIds: [1], status: "banned" });
+  await call("/auth/logout", "POST");
+  initializeDemoSession();
+  assert.equal(readState().session, null);
+});
+
+test("demo catalog has unique photos, bilingual categories and active listings in every category", async () => {
+  const { data: categories } = await call("/categories");
+  const { data: { posts } } = await call("/posts/feed?limit=100");
+  assert.equal(categories.length, 15);
+  assert.equal(posts.length, 48);
+  const photos = [...categories.map(c => c.Image), ...posts.map(p => p.Images[0])];
+  assert.equal(new Set(photos.map(url => new URL(url).pathname)).size, photos.length);
+  for (const c of categories) {
+    assert.ok(c.NameAr && c.CategoryName);
+    const result = await call("/search?category=" + encodeURIComponent(c.NameAr));
+    assert.ok(result.data.posts.some(p => p.Status === "ACTIVE" && p.CategoryID === c.CategoryID));
+  }
+});
+
+test("old browsers receive the new catalog without replacing saved activity", async () => {
+  await login("seller");
+  const custom = await call("/posts", "POST", { PostTitle: "My desk", Price: 50, CategoryID: 3, CityId: 1 });
+  const old = readState();
+  delete old.catalogVersion;
+  old.posts = old.posts.filter(p => Number(p.id) <= 30 || Number(p.id) >= 100);
+  const first = old.posts.find(p => p.id === "1");
+  first.image = "/demo/laptop.jpg";
+  first.images = [first.image];
+  first.status = "DELETED";
+  old.posts.find(p => p.id === "2").images = ["demo-image:custom"];
+  storage.set(DEMO_STORAGE_KEY, JSON.stringify(old));
+  initializeDemoSession();
+  initializeDemoSession();
+  const updated = readState();
+  assert.equal(updated.posts.length, 49);
+  assert.equal(updated.session, 2);
+  assert.equal(updated.posts.find(p => p.id === "1").status, "DELETED");
+  assert.match(updated.posts.find(p => p.id === "1").image, /pexels/);
+  assert.deepEqual(updated.posts.find(p => p.id === "2").images, ["demo-image:custom"]);
+  assert.equal(updated.posts.find(p => p.id === String(custom.data.PostID)).name, "My desk");
+  assert.deepEqual(updated.favorites, old.favorites);
+  assert.deepEqual(updated.messages, old.messages);
+});
 
 test("homepage banners load for guests with bundled responsive images and populated destinations", async () => {
   const response = await call("/banners");
@@ -36,7 +100,7 @@ test("homepage banners load for guests with bundled responsive images and popula
 test("fresh catalog, filters and pagination return real API shapes", async () => {
   const feed = await call("/posts/feed?page=1&limit=12");
   assert.equal(feed.success, true); assert.equal(feed.data.posts.length, 12);
-  assert.equal(feed.data.pagination.totalPosts, 30);
+  assert.equal(feed.data.pagination.totalPosts, 48);
   const search = await call("/search?query=iPhone&minPrice=200&maxPrice=300");
   assert.equal(search.data.posts.length, 2);
   assert.ok(search.data.posts.every(p => p.Price >= 200 && p.Price <= 300));
@@ -65,7 +129,7 @@ test("seller can create, edit, sell and delete a listing without it being reseed
   assert.equal((await call("/posts/" + id)).data.Status, "SOLD");
   await call("/posts/" + id, "DELETE");
   assert.equal((await call("/posts/" + id)).error.code, "HTTP_404");
-  assert.equal((await call("/posts/feed?limit=100")).data.pagination.totalPosts, 30);
+  assert.equal((await call("/posts/feed?limit=100")).data.pagination.totalPosts, 48);
   assert.equal(readState().posts.find(p => p.id === String(id)).status, "DELETED");
 });
 test("admin moderation updates public visibility, counts and audit log", async () => {
@@ -107,9 +171,9 @@ test("abort prevents mutation and supports callers requesting AbortError", async
 });
 test("corrupt storage recovers and reset restores original data and clears session", async () => {
   storage.set(DEMO_STORAGE_KEY, "not json");
-  assert.equal((await call("/posts/feed")).data.pagination.totalPosts, 30);
+  assert.equal((await call("/posts/feed")).data.pagination.totalPosts, 48);
   await login("seller"); await call("/posts/1", "DELETE"); resetState();
-  assert.equal(readState().posts.length, 30); assert.equal(readState().session, null);
+  assert.equal(readState().posts.length, 48); assert.equal(readState().session, null);
   assert.equal((await call("/posts/1")).success, true);
 });
 test("profile edits preserve persona login and seeded accounts have complete routing fields", async () => {

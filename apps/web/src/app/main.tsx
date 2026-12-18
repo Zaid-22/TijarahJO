@@ -82,6 +82,10 @@ async function bootstrap() {
     await Promise.all(registrations.map(registration => registration.unregister()));
   }
   await purgeLegacySensitiveRuntimeCaches();
+  if (DEMO_MODE) {
+    const { initializeDemoSession } = await import("../demo/store");
+    initializeDemoSession();
+  }
 
   ReactDOM.createRoot(rootContainer).render(appTree);
 }

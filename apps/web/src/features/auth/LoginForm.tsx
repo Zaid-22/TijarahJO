@@ -47,6 +47,7 @@ interface LoginFormProps {
   isTwoFactorStep: boolean;
   twoFactorCode: string;
   onSubmit: (event: React.FormEvent) => void;
+  onDemoLogin?: () => void;
   onToggleAuthMode: () => void;
   onForgotPassword: () => void;
   onContinueWithGoogle: () => void;
@@ -92,6 +93,7 @@ export function LoginForm({
   isTwoFactorStep,
   twoFactorCode,
   onSubmit,
+  onDemoLogin,
   onToggleAuthMode,
   onForgotPassword,
   onContinueWithGoogle,
@@ -274,6 +276,16 @@ export function LoginForm({
             autoComplete="off"
             noValidate
           >
+            {onDemoLogin && !isSignUp && !isTwoFactorStep && (
+              <div className="space-y-2 border-b border-border pb-4">
+                <Button type="button" className="w-full" onClick={onDemoLogin} disabled={isLoading}>
+                  {isRTL ? "الدخول بالحساب التجريبي" : "Sign in with demo account"}
+                </Button>
+                <p className="text-center text-xs text-muted-foreground">
+                  {isRTL ? "حساب تجريبي فقط. لا تستخدم كلمة مرور حقيقية." : "Sample accounts only. Don’t enter a real password."}
+                </p>
+              </div>
+            )}
             {showGoogleAuth && !isTwoFactorStep && (
               <AuthGoogleButton
                 onContinueWithGoogle={onContinueWithGoogle}

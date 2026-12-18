@@ -33,6 +33,7 @@ export interface DemoReview {
 }
 export interface DemoState {
   version: 1;
+  catalogVersion?: number;
   nextId: number;
   session: number | null;
   users: DemoUser[];
