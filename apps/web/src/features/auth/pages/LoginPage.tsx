@@ -1,6 +1,7 @@
 /* eslint-disable max-lines */
 import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { DEMO_MODE } from "../../../demo/config";
 import { APP_CONFIG } from "../../../constants/appConfig";
 import { useAuth } from "../../../contexts/AuthContext";
 import {
@@ -489,11 +490,10 @@ export function LoginPage({
     });
   };
 
-  const handleSignIn = async () => {
-    const response = await api.auth.login({
-      email: state.values.identifier.trim(),
-      password: state.values.password,
-    });
+  const handleSignIn = async (demo = false) => {
+    const response = await api.auth.login(demo && DEMO_MODE
+      ? { email: "buyer@demo.example", password: "Demo123!" }
+      : { email: state.values.identifier.trim(), password: state.values.password });
 
     if (!response.success) {
       // Check if login failed because email is not verified
@@ -704,6 +704,20 @@ export function LoginPage({
     window.location.assign(api.auth.getGoogleAuthStartUrl(authModeStr));
   };
 
+  const signInToDemo = async () => {
+    if (!DEMO_MODE || state.isLoading || submitInFlightRef.current) return;
+    submitInFlightRef.current = true;
+    dispatch({ type: "START_LOADING" });
+    try {
+      await handleSignIn(true);
+    } catch (error) {
+      dispatch({ type: "SET_GENERAL_ERROR", error: toExceptionMessage(error, copy.errors.unexpected, backendConnectionMessage) });
+    } finally {
+      submitInFlightRef.current = false;
+      dispatch({ type: "STOP_LOADING" });
+    }
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
@@ -894,6 +908,7 @@ export function LoginPage({
       isTwoFactorStep={state.step === "twoFactor"}
       twoFactorCode={state.twoFactorCode}
       onSubmit={handleSubmit}
+      onDemoLogin={DEMO_MODE ? signInToDemo : undefined}
       onToggleAuthMode={toggleAuthMode}
       onForgotPassword={() => {
         if (isModal) {

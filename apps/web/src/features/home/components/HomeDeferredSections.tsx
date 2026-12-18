@@ -1,3 +1,4 @@
+import { DEMO_MODE } from "../../../demo/config";
 import { AlertCircle, Globe, WifiOff } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import type { Language, Post } from "../../../types";
@@ -101,15 +102,18 @@ export function HomeDeferredSections({
   const recentPosts = useMemo(() => {
     return safeDisplayedPosts
       .filter(isActivePost)
+      .filter(post => !DEMO_MODE || !featuredPosts.some(featured => featured.id === post.id))
       .sort((a, b) => {
         const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
         const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
         return dateB - dateA;
       })
       .slice(0, 10);
-  }, [safeDisplayedPosts]);
+  }, [safeDisplayedPosts, featuredPosts]);
 
   const categorySections = useMemo<CategorySection[]>(() => {
+    // The demo already provides a category grid. Avoid repeating every card in 15 rows.
+    if (DEMO_MODE) return [];
     const postsByCategory = new Map<string, Post[]>();
 
     safeAvailablePosts
@@ -150,14 +154,16 @@ export function HomeDeferredSections({
   }, [safeAvailablePosts, safeCategories, language]);
 
   const allListingsCarouselPosts = useMemo(() => {
+    const shown = new Set([...featuredPosts, ...recentPosts].map(post => post.id));
     return [...safeFilteredPosts]
       .filter(isActivePost)
+      .filter(post => !DEMO_MODE || !shown.has(post.id))
       .sort((a, b) => {
         const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
         const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
         return dateB - dateA;
       });
-  }, [safeFilteredPosts]);
+  }, [safeFilteredPosts, featuredPosts, recentPosts]);
 
   const hasRetainedPosts = safeAvailablePosts.some(isActivePost);
   const showFeedLoading = isLoadingPosts && isOnline;
@@ -298,8 +304,8 @@ export function HomeDeferredSections({
                   ? "أضف إعلان"
                   : "Post a Listing"
                 : language === "ar"
-                  ? "سجل الآن"
-                  : "Sign Up Now"
+                  ? (DEMO_MODE ? "تسجيل الدخول" : "سجل الآن")
+                  : (DEMO_MODE ? "Sign In" : "Sign Up Now")
           }
           onButtonClick={
             !isOnline
@@ -354,7 +360,9 @@ export function HomeDeferredSections({
         !showServerErrorState &&
         allListingsCarouselPosts.length > 0 ? (
           <PostCarousel
-            title={language === "ar" ? "جميع المنتجات" : "All Listings"}
+            title={DEMO_MODE
+              ? (language === "ar" ? "المزيد من الإعلانات" : "More listings")
+              : (language === "ar" ? "جميع المنتجات" : "All Listings")}
             subtitle={
               language === "ar"
                 ? "تصفح جميع الإعلانات المتاحة"
@@ -376,7 +384,8 @@ export function HomeDeferredSections({
         {!showFeedLoading &&
         !showOfflineEmptyState &&
         !showServerErrorState &&
-        allListingsCarouselPosts.length === 0 ? (
+        allListingsCarouselPosts.length === 0 &&
+        (!DEMO_MODE || (featuredPosts.length === 0 && recentPosts.length === 0)) ? (
           <MarketplaceEmptyState
             title={
               searchQuery

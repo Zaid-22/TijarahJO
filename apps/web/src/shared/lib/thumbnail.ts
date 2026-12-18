@@ -41,6 +41,9 @@ export function toThumbnailUrl(
     return imageUrl;
   }
 
+  // Demo photos are already resized by the image provider.
+  if (imageUrl.startsWith("/demo/")) return imageUrl;
+
   // Already a thumbnail
   if (imageUrl.includes(".thumb.")) {
     return imageUrl;

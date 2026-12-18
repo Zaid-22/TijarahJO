@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 import path from "path";
+import { bundleDemoPhotos } from "./tools/bundleDemoPhotos";
 
 const DEV_DEFAULT_API_BASE_URL = "http://localhost:5033/api/v1";
 const PROD_DEFAULT_API_BASE_URL = "/api";
@@ -214,11 +215,16 @@ function injectCspPolicy(mode: string, env: Record<string, string>) {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, __dirname, "");
 
+  const bundlePhotos = env.VITE_DEMO_MODE === "true" && mode === "production" &&
+    (env.VERCEL === "1" || env.BUNDLE_DEMO_PHOTOS === "1");
   return {
+    define: { __BUNDLE_DEMO_PHOTOS__: JSON.stringify(bundlePhotos) },
     plugins: [
+      bundlePhotos && bundleDemoPhotos(),
       tailwindcss(),
       react(),
       VitePWA({
+        disable: env.VITE_DEMO_MODE === "true",
         registerType: "autoUpdate",
         includeAssets: ["favicon.svg", "icons/*.png"],
         manifest: {
