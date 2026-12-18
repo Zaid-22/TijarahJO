@@ -33,14 +33,20 @@ export function bundleDemoPhotos(): Plugin {
         files.add(id);
         return { id, url };
       });
+      const failures: string[] = [];
       const worker = async () => {
         for (let job = jobs.pop(); job; job = jobs.pop()) {
           const { id, url } = job;
-          const source = await download(url);
-          this.emitFile({ type: "asset", fileName: `demo/photos/${id}.jpg`, source });
+          try {
+            const source = await download(url);
+            this.emitFile({ type: "asset", fileName: `demo/photos/${id}.jpg`, source });
+          } catch (error) {
+            failures.push(String(error));
+          }
         }
       };
       await Promise.all(Array.from({ length: 6 }, worker));
+      if (failures.length) throw new Error(failures.join("\n"));
       this.info(`Bundled ${files.size} Pexels photos`);
     },
   };
